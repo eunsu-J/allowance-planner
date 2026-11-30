@@ -994,7 +994,7 @@
         <div class="summary-label" style="margin-top: 6px;">
           <span>현재 남은 생활비 잔액</span>
           <span style="font-size:11px; color:var(--text-sub);" id="dailyDeductNotice">
-            (날짜 지날 시 생활비 및 달력예정액 자동 감축)
+            (날짜 지날 시 기본 생활비 <span id="noticeDailyAmt">15,000원</span> 및 달력예정액 자동 감축)
           </span>
         </div>
         <div class="summary-amount" id="displayRemainingBudget">0원</div>
@@ -1282,6 +1282,21 @@
           if (!parsed.scheduledExtraExpenses) {
             parsed.scheduledExtraExpenses = [];
           }
+          if (typeof parsed.budget !== 'number' || isNaN(parsed.budget) || parsed.budget <= 0) {
+            parsed.budget = 600000;
+          }
+          if (typeof parsed.dailyLifeBudget !== 'number' || isNaN(parsed.dailyLifeBudget)) {
+            parsed.dailyLifeBudget = 15000;
+          }
+          if (typeof parsed.extraBudget !== 'number' || isNaN(parsed.extraBudget)) {
+            parsed.extraBudget = parsed.scheduledExtraExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
+          }
+          if (!Array.isArray(parsed.expenses)) {
+            parsed.expenses = [];
+          }
+          if (typeof parsed.currentDay !== 'number' || parsed.currentDay < 1) {
+            parsed.currentDay = 1;
+          }
           return parsed;
         }
       } catch (e) {
@@ -1379,9 +1394,15 @@
         `(매일 생활비 ${formatWon(state.dailyLifeBudget)}×30일 + 예상외 ${formatWon(state.extraBudget)})`;
       
       // 남은 기간 지출 예정액 표시
-      document.getElementById('displayRemainingPlannedDetail').innerText = 
-        `⏳ 남은 기간(${m.daysLeft}일) 지출 예정: ${formatWon(m.remainingPlannedExpense)}`;
-      document.getElementById('noticeDailyAmt').innerText = formatWon(state.dailyLifeBudget);
+      const remainDetailEl = document.getElementById('displayRemainingPlannedDetail');
+      if (remainDetailEl) {
+        remainDetailEl.innerText = `⏳ 남은 기간(${m.daysLeft}일) 지출 예정: ${formatWon(m.remainingPlannedExpense)}`;
+      }
+      
+      const noticeDailyEl = document.getElementById('noticeDailyAmt');
+      if (noticeDailyEl) {
+        noticeDailyEl.innerText = formatWon(state.dailyLifeBudget);
+      }
 
       const diffBox = document.getElementById('budgetDiffBox');
       const diffVal = document.getElementById('displayBudgetDiff');
@@ -1665,10 +1686,14 @@
             dashesHtml += `<span class="cal-pref-dash ${isActive}"></span>`;
           }
 
+          const isPast = day < state.currentDay;
+          const statusBadge = isPast ? '<span style="font-size:8px; color:#16a34a; font-weight:800; display:block;">[감축완료✓]</span>' : '';
+
           itemCardHtml = `
-            <div class="cal-item-card">
+            <div class="cal-item-card" ${isPast ? 'style="background:#f0fdf4; border-color:#bbf7d0;"' : ''}>
+              ${statusBadge}
               <span class="cal-item-name">${escapeHtml(firstItem.name)}</span>
-              <span class="cal-item-amt">${formatWonShort(dayTotal)}</span>
+              <span class="cal-item-amt" ${isPast ? 'style="color:#16a34a;"' : ''}>${formatWonShort(dayTotal)}</span>
               <div class="cal-pref-dashes" title="선호도 ${pref}점">${dashesHtml}</div>
             </div>
           `;
@@ -1701,7 +1726,12 @@
     }
 
     function renderSelectedCalendarDayDetails() {
-      document.getElementById('selectedDateTitle').innerText = `11월 ${selectedCalDay}일 예상외 지출`;
+      if (selectedCalDay < state.currentDay) {
+        document.getElementById('selectedDateTitle').innerHTML = 
+          `11월 ${selectedCalDay}일 예상외 지출 <span style="font-size:11px; color:#16a34a; font-weight:800;">(날짜 경과로 생활비 감축완료✓)</span>`;
+      } else {
+        document.getElementById('selectedDateTitle').innerText = `11월 ${selectedCalDay}일 예상외 지출`;
+      }
       const listArea = document.getElementById('selectedDateItemList');
       
       const dayItems = state.scheduledExtraExpenses.filter(e => e.day === selectedCalDay);
@@ -1773,6 +1803,7 @@
       };
 
       state.scheduledExtraExpenses.push(newItem);
+      state.extraBudget = state.scheduledExtraExpenses.reduce((sum, e) => sum + e.amount, 0);
       saveState();
 
       nameInput.value = '';
@@ -1780,13 +1811,16 @@
 
       renderCalendar();
       renderSelectedCalendarDayDetails();
+      renderApp();
     }
 
     window.deleteCalendarItem = function(id) {
       state.scheduledExtraExpenses = state.scheduledExtraExpenses.filter(item => item.id !== id);
+      state.extraBudget = state.scheduledExtraExpenses.reduce((sum, e) => sum + e.amount, 0);
       saveState();
       renderCalendar();
       renderSelectedCalendarDayDetails();
+      renderApp();
     };
 
     function applyCalendarToPlan() {
@@ -1903,11 +1937,12 @@
       const pastDay = state.currentDay;
       const dailyAmt = state.dailyLifeBudget || 0;
       let alertMsgList = [];
+      const now = Date.now();
 
       // 1) 매일 기본 생활비 자동 기록 및 현재 생활비에서 감축
       if (dailyAmt > 0) {
         state.expenses.push({
-          id: Date.now(),
+          id: now,
           day: pastDay,
           category: '생활비',
           name: '일일 기본 생활비',
@@ -1925,7 +1960,7 @@
           const alreadyRecorded = state.expenses.some(e => e.day === pastDay && e.name === item.name && e.amount === item.amount);
           if (!alreadyRecorded) {
             state.expenses.push({
-              id: Date.now() + idx + 10,
+              id: now + idx + 10,
               day: pastDay,
               category: '예상외 지출',
               name: item.name,
@@ -1940,7 +1975,11 @@
       // 3) 날짜 증가
       state.currentDay += 1;
       saveState();
-      renderApp();
+      try {
+        renderApp();
+      } catch (err) {
+        console.error('renderApp error', err);
+      }
 
       if (alertMsgList.length > 0) {
         alert(`📅 11월 ${state.currentDay}일로 이동했습니다.\n어제(11월 ${pastDay}일) 항목이 현재 남은 생활비에서 자동 감축되었습니다:\n${alertMsgList.join('\n')}`);
