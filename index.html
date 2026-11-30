@@ -1021,7 +1021,10 @@
       <!-- 일일 권장 지출 및 오늘 지출 카드 -->
       <section class="card today-budget-card" id="todayCard">
         <div class="summary-label">
-          <span>📅 오늘 지출 가이드</span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span>📅 오늘 지출 가이드</span>
+            <button type="button" class="btn-import-yesterday" id="btnOpenWeeklyReportManual" style="padding:2px 7px; font-size:11px;">📊 주간 결산 보기</button>
+          </div>
           <span id="displayDaysLeftBadge" style="font-size:11px; color:var(--text-sub); font-weight:700;">남은 기간: 30일</span>
         </div>
         
@@ -1260,6 +1263,80 @@
         </div>
 
         <button type="button" id="btnSaveInitBudget" class="btn-submit" style="margin-top:12px;">가계부 시작하기</button>
+      </div>
+    </div>
+
+    <!-- 5. 주간 지출 결산 팝업 모달 (1주일 경과 시 자동 팝업) -->
+    <div class="modal-overlay" id="weeklyReportModal">
+      <div class="modal-sheet">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <h2 class="modal-title" style="margin-bottom:0;">📊 주간 지출 결산 리포트</h2>
+          <span class="spend-speed-badge" id="weeklyReportBadge" style="background:var(--primary-light); color:var(--primary); font-size:12px; padding:4px 8px;">1주차 결산</span>
+        </div>
+        <p class="modal-desc" id="weeklyReportDesc" style="margin-bottom:14px;">
+          지난 1주일 동안 소모된 지출 내역을 항목별로 정밀 결산했습니다.
+        </p>
+
+        <!-- 요청 4가지 지출 항목 카드 -->
+        <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:16px;">
+          <!-- 1) 이번 주간 소비 생활비 -->
+          <div style="background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:12px 14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:13px; font-weight:700; color:var(--text-main);">🥗 이번 주간 소비 생활비</span>
+              <strong id="weeklyTotalLife" style="font-size:16px; color:var(--primary);">0원</strong>
+            </div>
+            <div style="font-size:11px; color:var(--text-sub); margin-top:4px;" id="weeklyLifeDetail">
+              (기본 생활비 0원 + 추가 지출 생활비 0원)
+            </div>
+          </div>
+
+          <!-- 2) 이번 주간 예상외 지출 -->
+          <div style="background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:12px 14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:13px; font-weight:700; color:var(--text-main);">⚡ 이번 주간 예상외 지출</span>
+              <strong id="weeklyTotalExtra" style="font-size:16px; color:var(--danger);">0원</strong>
+            </div>
+            <div style="font-size:11px; color:var(--text-sub); margin-top:4px;" id="weeklyExtraDetail">
+              (달력 지정 0원 + 추가 지출 예상외 0원)
+            </div>
+          </div>
+
+          <!-- 3) 추가 지출로 소모된 생활비 -->
+          <div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:12px; padding:12px 14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:13px; font-weight:700; color:#334155;">➕ 추가 지출로 소모된 생활비</span>
+              <strong id="weeklyExtraLife" style="font-size:15px; color:#2563eb;">0원</strong>
+            </div>
+            <div style="font-size:11px; color:var(--text-sub); margin-top:4px;">
+              * 기본 일일 생활비 외에 직접 추가 입력한 생활비
+            </div>
+          </div>
+
+          <!-- 4) 추가 지출로 소모된 예상외 지출 -->
+          <div style="background:#fff7f7; border:1px dashed #fecaca; border-radius:12px; padding:12px 14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:13px; font-weight:700; color:#991b1b;">➕ 추가 지출로 소모된 예상외 지출</span>
+              <strong id="weeklyExtraExtra" style="font-size:15px; color:#dc2626;">0원</strong>
+            </div>
+            <div style="font-size:11px; color:var(--text-sub); margin-top:4px;">
+              * 달력 예약 외에 사용자가 직접 추가 입력한 예상외 지출
+            </div>
+          </div>
+        </div>
+
+        <!-- 주간 총합 및 현재 잔액 요약 -->
+        <div style="background:linear-gradient(135deg, #1e293b, #0f172a); color:#fff; border-radius:14px; padding:14px 16px; margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:13px; color:#94a3b8;">이번 주간 총 지출 합계:</span>
+            <strong id="weeklyGrandTotal" style="font-size:17px; color:#f8fafc;">0원</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:13px; color:#94a3b8;">현재 남은 생활비 잔액:</span>
+            <strong id="weeklyRemainingBudget" style="font-size:15px; color:#38bdf8;">0원</strong>
+          </div>
+        </div>
+
+        <button type="button" class="btn-submit" id="btnCloseWeeklyReportModal">확인 및 가계부 계속하기</button>
       </div>
     </div>
 
@@ -1621,7 +1698,8 @@
           category: '생활비',
           name: item.name,
           amount: item.amount,
-          preference: item.preference || null
+          preference: item.preference || null,
+          origin: 'manual'
         });
         count++;
         totalAmount += item.amount;
@@ -1658,7 +1736,8 @@
         category: selectedCategory,
         name: name,
         amount: amount,
-        preference: null // 선호도 칸 완전 삭제
+        preference: null, // 선호도 칸 완전 삭제
+        origin: 'manual'
       };
 
       state.expenses.push(newExpense);
@@ -2021,7 +2100,8 @@
           category: '생활비',
           name: '일일 기본 생활비',
           amount: dailyAmt,
-          preference: null
+          preference: null,
+          origin: 'daily_base'
         });
         alertMsgList.push(`• 일일 기본 생활비: ${formatWon(dailyAmt)}`);
       }
@@ -2039,7 +2119,8 @@
               category: '예상외 지출',
               name: item.name,
               amount: item.amount,
-              preference: item.preference || 3
+              preference: item.preference || 3,
+              origin: 'calendar'
             });
             alertMsgList.push(`• 달력 예상외 지출 [${item.name}]: ${formatWon(item.amount)}`);
           }
@@ -2055,9 +2136,76 @@
         console.error('renderApp error', err);
       }
 
-      if (alertMsgList.length > 0) {
+      // 4) 1주일(7일) 경과 시 화면에 주간 소비 결산 팝업 모달 표시
+      if (pastDay % 7 === 0) {
+        const weekNum = pastDay / 7;
+        const startDay = pastDay - 6;
+        const endDay = pastDay;
+        showWeeklyReport(weekNum, startDay, endDay);
+      } else if (alertMsgList.length > 0) {
         alert(`📅 ${state.month}월 ${state.currentDay}일로 이동했습니다.\n어제(${state.month}월 ${pastDay}일) 항목이 현재 남은 생활비에서 자동 감축되었습니다:\n${alertMsgList.join('\n')}`);
       }
+    }
+
+    /* --------------------------------------------------------------------------
+       주간 소비 결산 팝업 모달 함수 (1주일 경과 시 자동 호출)
+       -------------------------------------------------------------------------- */
+    function showWeeklyReport(weekNum, startDay, endDay) {
+      const weekExpenses = state.expenses.filter(i => i.day >= startDay && i.day <= endDay);
+
+      // 1) 이번 주간 총 소비 생활비
+      const totalLife = weekExpenses
+        .filter(i => i.category === '생활비')
+        .reduce((sum, i) => sum + i.amount, 0);
+
+      // 기본 생활비
+      const baseLife = weekExpenses
+        .filter(i => i.category === '생활비' && i.origin === 'daily_base')
+        .reduce((sum, i) => sum + i.amount, 0);
+
+      // 3) 추가 지출로 소모된 생활비 (기본 생활비 외에 사용자가 직접 추가 입력한 생활비)
+      const extraLife = weekExpenses
+        .filter(i => i.category === '생활비' && (i.origin === 'manual' || i.name !== '일일 기본 생활비'))
+        .reduce((sum, i) => sum + i.amount, 0);
+
+      // 2) 이번 주간 총 예상외 지출
+      const totalExtra = weekExpenses
+        .filter(i => i.category === '예상외 지출')
+        .reduce((sum, i) => sum + i.amount, 0);
+
+      // 4) 추가 지출로 소모된 예상외 지출 (달력 예약 외에 사용자가 직접 추가 입력한 예상외 지출)
+      const extraExtra = weekExpenses
+        .filter(i => i.category === '예상외 지출' && (i.origin === 'manual' || !i.origin))
+        .reduce((sum, i) => sum + i.amount, 0);
+
+      // 달력 지정으로 소모된 예상외 지출
+      const calExtra = totalExtra - extraExtra;
+
+      // 주간 총 지출 합계
+      const grandTotal = totalLife + totalExtra;
+
+      // 현재 남은 생활비
+      const m = calculateMetrics();
+
+      document.getElementById('weeklyReportBadge').innerText = `${weekNum}주차 (${state.month}월 ${startDay}일~${endDay}일)`;
+      document.getElementById('weeklyReportDesc').innerText = 
+        `지난 1주일(${state.month}월 ${startDay}일 ~ ${endDay}일, 7일간) 동안 소모된 지출 내역 결산입니다.`;
+
+      document.getElementById('weeklyTotalLife').innerText = formatWon(totalLife);
+      document.getElementById('weeklyLifeDetail').innerText = 
+        `(기본 생활비 ${formatWon(baseLife)} + 추가 지출 생활비 ${formatWon(extraLife)})`;
+
+      document.getElementById('weeklyTotalExtra').innerText = formatWon(totalExtra);
+      document.getElementById('weeklyExtraDetail').innerText = 
+        `(달력 지정 ${formatWon(calExtra)} + 추가 지출 예상외 ${formatWon(extraExtra)})`;
+
+      document.getElementById('weeklyExtraLife').innerText = formatWon(extraLife);
+      document.getElementById('weeklyExtraExtra').innerText = formatWon(extraExtra);
+
+      document.getElementById('weeklyGrandTotal').innerText = formatWon(grandTotal);
+      document.getElementById('weeklyRemainingBudget').innerText = formatWon(m.remainingBudget);
+
+      showModal('weeklyReportModal');
     }
 
     function resetAllData() {
@@ -2166,6 +2314,18 @@
       document.getElementById('btnAddExpense').addEventListener('click', addExpense);
       document.getElementById('inputExpenseAmount').addEventListener('keydown', (e) => {
         if (e.key === 'Enter') addExpense();
+      });
+
+      // 주간 결산 모달 닫기 및 수동 보기
+      document.getElementById('btnCloseWeeklyReportModal').addEventListener('click', () => {
+        hideModal('weeklyReportModal');
+      });
+      document.getElementById('btnOpenWeeklyReportManual').addEventListener('click', () => {
+        const curDay = state.currentDay;
+        const currentWeekNum = Math.ceil(curDay / 7);
+        const startDay = Math.max(1, (currentWeekNum - 1) * 7 + 1);
+        const endDay = curDay;
+        showWeeklyReport(currentWeekNum, startDay, endDay);
       });
 
       // 9. 초기 설정 모달 이벤트 (1. 예상외 지출 칸 삭제 완료)
