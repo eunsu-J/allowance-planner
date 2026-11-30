@@ -796,6 +796,14 @@
       border-color: #ffc9c9;
     }
 
+    .calendar-day-cell.empty {
+      background: #f8fafc;
+      border: 1px dashed #e2e8f0;
+      opacity: 0.35;
+      cursor: default;
+      pointer-events: none;
+    }
+
     .calendar-day-num {
       font-size: 12px;
       font-weight: 700;
@@ -947,7 +955,7 @@
       <div class="app-title-area">
         <h1>가계부J <span class="badge-sub">예산 재조율</span></h1>
       </div>
-      <div class="header-date" id="displayHeaderDate">11월 1일 (1일차/30일)</div>
+      <div class="header-date" id="displayHeaderDate">오늘 날짜 로딩 중...</div>
     </header>
 
     <!-- 메인 스크롤 콘텐츠 -->
@@ -1155,8 +1163,15 @@
         <p class="modal-desc">날짜별로 항목과 금액, 선호도 작대기(-)를 한눈에 확인하세요.<br>
         <span style="color:var(--danger); font-size:11px; font-weight:700;">* 달력에 지정된 금액은 해당 날짜가 지나가면 현재 남은 생활비에서 자동 감축됩니다.</span></p>
         
-        <!-- 확대된 달력 뷰 -->
+        <!-- 확대된 달력 뷰 (현실 달력 및 실제 요일 연동) -->
         <div class="calendar-container">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; padding:2px 4px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <strong id="calCurrentMonthTitle" style="font-size:16px; color:var(--text-main); font-weight:800;">달력 로딩 중...</strong>
+              <span id="calRealTodayBadge" style="font-size:11px; color:var(--primary); font-weight:700; background:var(--primary-light); padding:2px 6px; border-radius:6px;">오늘</span>
+            </div>
+            <span style="font-size:11px; color:var(--text-sub); font-weight:600;">(실제 요일 연동 달력)</span>
+          </div>
           <div class="calendar-weekdays">
             <span style="color:#e03131;">일</span>
             <span>월</span>
@@ -1167,14 +1182,14 @@
             <span style="color:#1971c2;">토</span>
           </div>
           <div class="calendar-grid" id="calendarGridArea">
-            <!-- JS로 1일~30일 동적 생성 -->
+            <!-- JS로 요일 오프셋에 맞춰 동적 생성 -->
           </div>
         </div>
 
         <!-- 선택된 날짜의 예상외 지출 입력 및 리스트 -->
         <div class="calendar-selected-area" id="calendarSelectedArea">
           <div class="calendar-sub-title">
-            <span id="selectedDateTitle">11월 1일 예상외 지출</span>
+            <span id="selectedDateTitle">날짜별 예상외 지출</span>
             <span id="selectedDateTotal" style="font-size:12px; color:var(--danger); font-weight:700;">0원</span>
           </div>
 
@@ -1255,7 +1270,6 @@
        가계부J — 핵심 비즈니스 로직 및 로컬 스토리지 상태 머신
        ========================================================================== */
     const STORAGE_KEY = 'kakeiboJ_app_state_v8';
-    const TOTAL_DAYS = 30;
 
     const CATEGORY_ICONS = {
       '생활비': '🥗',
@@ -1271,14 +1285,28 @@
     let selectedCalDay = 1;
     let selectedCalPref = 4;
 
+    function getTotalDays() {
+      if (state && state.year && state.month) {
+        return new Date(state.year, state.month, 0).getDate();
+      }
+      const now = new Date();
+      return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    }
+
     /* --------------------------------------------------------------------------
        상태 로드 및 저장 (localStorage)
        -------------------------------------------------------------------------- */
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
+        const now = new Date();
+        const defYear = now.getFullYear();
+        const defMonth = now.getMonth() + 1;
+
         if (raw) {
           const parsed = JSON.parse(raw);
+          if (!parsed.year) parsed.year = defYear;
+          if (!parsed.month) parsed.month = defMonth;
           if (!parsed.scheduledExtraExpenses) {
             parsed.scheduledExtraExpenses = [];
           }
@@ -1322,16 +1350,17 @@
        계산 및 판단 로직
        -------------------------------------------------------------------------- */
     function calculateMetrics() {
+      const totalDays = getTotalDays();
       const totalSpent = state.expenses.reduce((sum, item) => sum + item.amount, 0);
       const remainingBudget = state.budget - totalSpent;
       const spendRate = state.budget > 0 ? (totalSpent / state.budget) * 100 : 0;
       
       const daysPassed = state.currentDay;
-      const daysLeft = Math.max(1, TOTAL_DAYS - daysPassed + 1);
-      const monthRemainingPercent = Math.max(0, ((TOTAL_DAYS - daysPassed + 1) / TOTAL_DAYS) * 100);
+      const daysLeft = Math.max(1, totalDays - daysPassed + 1);
+      const monthRemainingPercent = Math.max(0, ((totalDays - daysPassed + 1) / totalDays) * 100);
 
-      // 이번 달 총 지출 예산 (30일 기준)
-      const plannedExpense = (state.dailyLifeBudget * TOTAL_DAYS) + state.extraBudget;
+      // 이번 달 총 지출 예산 (해당 월 실제 일수 기준)
+      const plannedExpense = (state.dailyLifeBudget * totalDays) + state.extraBudget;
       
       // 남은 기간 지출 예정액
       const extraSpent = state.expenses
@@ -1355,6 +1384,7 @@
       const yesterdayLifeExpenses = state.expenses.filter(i => i.day === state.currentDay - 1 && i.category === '생활비');
 
       return {
+        totalDays,
         totalSpent,
         remainingBudget,
         spendRate,
@@ -1382,16 +1412,17 @@
       }
 
       const m = calculateMetrics();
+      const totalDays = m.totalDays;
 
       // 1. 헤더 날짜 업데이트
       document.getElementById('displayHeaderDate').innerText = 
-        `11월 ${state.currentDay}일 (${state.currentDay}일차/${TOTAL_DAYS}일)`;
+        `${state.month}월 ${state.currentDay}일 (${state.currentDay}일차/${totalDays}일)`;
 
       // 2. 이번달 설정 예산 & 이번달 지출 예산 & 차액 표시
       document.getElementById('displayConfiguredBudget').innerText = formatWon(state.budget);
       document.getElementById('displayPlannedExpense').innerText = formatWon(m.plannedExpense);
       document.getElementById('displayPlannedDetail').innerText = 
-        `(매일 생활비 ${formatWon(state.dailyLifeBudget)}×30일 + 예상외 ${formatWon(state.extraBudget)})`;
+        `(매일 생활비 ${formatWon(state.dailyLifeBudget)}×${totalDays}일 + 예상외 ${formatWon(state.extraBudget)})`;
       
       // 남은 기간 지출 예정액 표시
       const remainDetailEl = document.getElementById('displayRemainingPlannedDetail');
@@ -1542,7 +1573,7 @@
               <div class="expense-icon">${icon}</div>
               <div class="expense-info">
                 <div class="expense-name-row">
-                  <span class="expense-date-badge ${isToday ? 'today' : ''}">11월 ${item.day}일</span>
+                  <span class="expense-date-badge ${isToday ? 'today' : ''}">${state.month}월 ${item.day}일</span>
                   <span class="expense-name">${escapeHtml(item.name)}</span>
                 </div>
                 <div class="expense-tag-row">
@@ -1570,12 +1601,12 @@
 
       const yesterdayItems = state.expenses.filter(i => i.day === yesterday && i.category === '생활비');
       if (yesterdayItems.length === 0) {
-        alert('어제(11월 ' + yesterday + '일) 기록된 생활비 내역이 없습니다.');
+        alert(`어제(${state.month}월 ${yesterday}일) 기록된 생활비 내역이 없습니다.`);
         return;
       }
 
       const summaryText = yesterdayItems.map(i => `• ${i.name} (${formatWon(i.amount)})`).join('\n');
-      if (!confirm(`어제(11월 ${yesterday}일)의 생활비 항목을 오늘로 복사하시겠습니까?\n\n${summaryText}`)) {
+      if (!confirm(`어제(${state.month}월 ${yesterday}일)의 생활비 항목을 오늘로 복사하시겠습니까?\n\n${summaryText}`)) {
         return;
       }
 
@@ -1663,14 +1694,51 @@
         state.scheduledExtraExpenses = [];
       }
 
-      for (let day = 1; day <= TOTAL_DAYS; day++) {
+      const totalDays = getTotalDays();
+      const firstDayIndex = new Date(state.year, state.month - 1, 1).getDay(); // 0(일) ~ 6(토)
+      const now = new Date();
+      const isRealCurrentMonth = (now.getFullYear() === state.year && (now.getMonth() + 1) === state.month);
+      const realTodayDate = now.getDate();
+
+      // 달력 상단 월 및 오늘 안내 표시
+      const titleEl = document.getElementById('calCurrentMonthTitle');
+      if (titleEl) {
+        titleEl.innerText = `${state.year}년 ${state.month}월`;
+      }
+      const todayBadge = document.getElementById('calRealTodayBadge');
+      if (todayBadge) {
+        todayBadge.innerText = isRealCurrentMonth ? `오늘: ${state.month}월 ${realTodayDate}일` : `가계부 진행: ${state.currentDay}일차`;
+      }
+
+      // 1일 시작 전 빈 칸(오프셋) 생성하여 현실 요일과 완벽 일치
+      for (let i = 0; i < firstDayIndex; i++) {
+        const emptyCell = document.createElement('div');
+        emptyCell.className = 'calendar-day-cell empty';
+        grid.appendChild(emptyCell);
+      }
+
+      for (let day = 1; day <= totalDays; day++) {
         const dayExpenses = state.scheduledExtraExpenses.filter(e => e.day === day);
         const dayTotal = dayExpenses.reduce((sum, e) => sum + e.amount, 0);
+        const weekday = (firstDayIndex + day - 1) % 7; // 0=일, 6=토
 
         const cell = document.createElement('div');
         cell.className = 'calendar-day-cell';
         if (day === selectedCalDay) cell.classList.add('selected');
         if (dayTotal > 0) cell.classList.add('has-extra');
+
+        // 요일 색상 구분 (일요일: 빨강, 토요일: 파랑)
+        let numColorStyle = '';
+        if (weekday === 0) numColorStyle = 'color:#e03131;';
+        else if (weekday === 6) numColorStyle = 'color:#1971c2;';
+
+        // 오늘 / 진행일 배지
+        let todayIndicator = '';
+        if (isRealCurrentMonth && day === realTodayDate) {
+          todayIndicator = '<span style="font-size:8px; background:var(--primary); color:#fff; padding:1px 3px; border-radius:3px; margin-left:3px;">오늘</span>';
+        } else if (day === state.currentDay) {
+          todayIndicator = '<span style="font-size:8px; background:#64748b; color:#fff; padding:1px 3px; border-radius:3px; margin-left:3px;">진행</span>';
+        }
 
         let itemCardHtml = '';
         if (dayExpenses.length > 0) {
@@ -1700,7 +1768,10 @@
         }
 
         cell.innerHTML = `
-          <span class="calendar-day-num">${day}</span>
+          <div style="display:flex; align-items:center; justify-content:center; width:100%;">
+            <span class="calendar-day-num" style="${numColorStyle}">${day}</span>
+            ${todayIndicator}
+          </div>
           ${itemCardHtml}
         `;
 
@@ -1728,9 +1799,9 @@
     function renderSelectedCalendarDayDetails() {
       if (selectedCalDay < state.currentDay) {
         document.getElementById('selectedDateTitle').innerHTML = 
-          `11월 ${selectedCalDay}일 예상외 지출 <span style="font-size:11px; color:#16a34a; font-weight:800;">(날짜 경과로 생활비 감축완료✓)</span>`;
+          `${state.month}월 ${selectedCalDay}일 예상외 지출 <span style="font-size:11px; color:#16a34a; font-weight:800;">(날짜 경과로 생활비 감축완료✓)</span>`;
       } else {
-        document.getElementById('selectedDateTitle').innerText = `11월 ${selectedCalDay}일 예상외 지출`;
+        document.getElementById('selectedDateTitle').innerText = `${state.month}월 ${selectedCalDay}일 예상외 지출`;
       }
       const listArea = document.getElementById('selectedDateItemList');
       
@@ -1741,7 +1812,7 @@
       if (dayItems.length === 0) {
         listArea.innerHTML = `
           <div style="font-size:12px; color:var(--text-sub); text-align:center; padding:10px 0;">
-            11월 ${selectedCalDay}일에 등록된 예상외 지출이 없습니다.
+            ${state.month}월 ${selectedCalDay}일에 등록된 예상외 지출이 없습니다.
           </div>
         `;
         return;
@@ -1867,7 +1938,8 @@
     function updateExpensePlanPreview() {
       const daily = parseInt(document.getElementById('planDailyLife').value, 10) || 0;
       const extra = parseInt(document.getElementById('planExtraExpense').value, 10) || 0;
-      const dailyMonth = daily * TOTAL_DAYS;
+      const totalDays = getTotalDays();
+      const dailyMonth = daily * totalDays;
       const totalPlanned = dailyMonth + extra;
       const diff = state.budget - totalPlanned;
 
@@ -1910,8 +1982,9 @@
     function updateInitCalculations() {
       const bud = parseInt(document.getElementById('initBudgetOnly').value, 10) || 0;
       const daily = parseInt(document.getElementById('initDailyLife').value, 10) || 0;
+      const totalDays = getTotalDays();
 
-      const planned = daily * TOTAL_DAYS;
+      const planned = daily * totalDays;
       const diff = bud - planned;
 
       document.getElementById('initCalculatedPlanned').innerText = formatWon(planned);
@@ -1929,8 +2002,9 @@
        2. 테스트 버튼: 다음 날로 이동 (요청사항 2번: 달력 지정 예상외 지출도 자동 감축)
        -------------------------------------------------------------------------- */
     function moveToNextDay() {
-      if (state.currentDay >= TOTAL_DAYS) {
-        alert('이번 달 마지막 날(30일)에 도달했습니다. 결산이 완료되었습니다.');
+      const totalDays = getTotalDays();
+      if (state.currentDay >= totalDays) {
+        alert(`이번 달 마지막 날(${totalDays}일)에 도달했습니다. 결산이 완료되었습니다.`);
         return;
       }
 
@@ -1982,7 +2056,7 @@
       }
 
       if (alertMsgList.length > 0) {
-        alert(`📅 11월 ${state.currentDay}일로 이동했습니다.\n어제(11월 ${pastDay}일) 항목이 현재 남은 생활비에서 자동 감축되었습니다:\n${alertMsgList.join('\n')}`);
+        alert(`📅 ${state.month}월 ${state.currentDay}일로 이동했습니다.\n어제(${state.month}월 ${pastDay}일) 항목이 현재 남은 생활비에서 자동 감축되었습니다:\n${alertMsgList.join('\n')}`);
       }
     }
 
@@ -2107,7 +2181,10 @@
           return;
         }
 
+        const now = new Date();
         state = {
+          year: now.getFullYear(),
+          month: now.getMonth() + 1,
           currentDay: 1,
           budget: bud,
           dailyLifeBudget: daily,
@@ -2121,8 +2198,11 @@
       });
 
       // 초기 기동
+      const now = new Date();
       if (!state) {
         state = {
+          year: now.getFullYear(),
+          month: now.getMonth() + 1,
           currentDay: 1,
           budget: 600000,
           dailyLifeBudget: 15000,
@@ -2131,8 +2211,10 @@
           expenses: []
         };
         saveState();
-      } else if (!state.scheduledExtraExpenses) {
-        state.scheduledExtraExpenses = [];
+      } else {
+        if (!state.year) state.year = now.getFullYear();
+        if (!state.month) state.month = now.getMonth() + 1;
+        if (!state.scheduledExtraExpenses) state.scheduledExtraExpenses = [];
         saveState();
       }
       renderApp();
